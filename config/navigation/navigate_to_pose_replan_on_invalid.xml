@@ -1,0 +1,73 @@
+<!--
+  Plan, follow, and replace the route only when it has to change: it became invalid,
+  following it failed, the goal moved, or a fresh plan is clearly cheaper. Choosing how
+  to move is left to the planner and MPPI, which share one motion cost; nothing here
+  knows about headings or sideways motion. If no route exists the robot holds still and
+  HoldAndReplan retries, reporting /rtabmap/navigation_route_available = false.
+-->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <PauseOnManualOverride settle_duration="0.5" pose_tolerance="0.025"
+                            heading_tolerance="0.035" odometry_freshness="0.5"
+                            costmap_freshness="1.0">
+      <PauseOnLocalizationLoss>
+        <HoldAndReplan goal="{goal}" path="{path}" retry_period="1.0">
+          <ReactiveSequence name="RecoveryThenNavigation">
+            <Fallback name="ReplanWhenTheSafetyGuardAsks">
+              <Sequence name="ReplanFromCurrentPose">
+                <NavigationRecoveryEventPending/>
+                <SignalNavigationReplan/>
+                <ClearPath path="{path}"/>
+                <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+                <FinishNavigationRecovery path="{path}"/>
+              </Sequence>
+              <NavigationRecoveryEventAbsent/>
+            </Fallback>
+            <PipelineSequence name="PlanAndFollow">
+              <RateController hz="1.0" name="RefreshRoute">
+                <Fallback name="ChooseRoute">
+                  <Sequence name="PlanThenKeepOrReplace">
+                    <ClearPath path="{candidate_path}"/>
+                    <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
+                    <Fallback name="KeepOrReplace">
+                      <Sequence name="KeepWhileValidAndNotMuchWorse">
+                        <Inverter><GlobalUpdatedGoal/></Inverter>
+                        <NavigationPathAvailable path="{path}"/>
+                        <TruncatePathLocal input_path="{path}" output_path="{remaining_path}"
+                                           distance_forward="1000.0" distance_backward="0.0"
+                                           robot_frame="base_link" transform_tolerance="0.2"/>
+                        <IsPathValid path="{remaining_path}"/>
+                        <Inverter>
+                          <PathMuchBetter current_path="{remaining_path}"
+                                          candidate_path="{candidate_path}" min_improvement="0.15"/>
+                        </Inverter>
+                      </Sequence>
+                      <CommitPathCandidate candidate_path="{candidate_path}" path="{path}"/>
+                    </Fallback>
+                  </Sequence>
+                  <Sequence name="KeepCurrentRouteIfPlanningFails">
+                    <Inverter><GlobalUpdatedGoal/></Inverter>
+                    <NavigationPathAvailable path="{path}"/>
+                    <TruncatePathLocal input_path="{path}" output_path="{remaining_path}"
+                                       distance_forward="1000.0" distance_backward="0.0"
+                                       robot_frame="base_link" transform_tolerance="0.2"/>
+                    <IsPathValid path="{remaining_path}"/>
+                  </Sequence>
+                </Fallback>
+              </RateController>
+              <RecoveryNode number_of_retries="2" name="FollowOrReplan">
+                <DisplayFollowedPath path="{path}">
+                  <FollowPath path="{path}" controller_id="FollowPath"/>
+                </DisplayFollowedPath>
+                <Sequence name="ReplanAfterFollowFailure">
+                  <ClearPath path="{path}"/>
+                  <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+                </Sequence>
+              </RecoveryNode>
+            </PipelineSequence>
+          </ReactiveSequence>
+        </HoldAndReplan>
+      </PauseOnLocalizationLoss>
+    </PauseOnManualOverride>
+  </BehaviorTree>
+</root>

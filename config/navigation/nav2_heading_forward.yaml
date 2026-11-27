@@ -1,0 +1,41 @@
+# 头朝前模式 (motion_mode:=heading_forward), loaded on top of nav2_mppi.yaml.
+# The default motion_mode:=omni does not load this file and runs nav2_mppi.yaml
+# unchanged. Everything that differs between the two modes is in this file.
+#
+# The chassis faces along its route: the planner returns a route whose heading is
+# its travel direction, turning on the spot at sharp corners, and MPPI charges
+# every rollout step for crabbing. Backing up is left for escapes, and the last
+# few centimetres onto the goal may still slide. OmniFallback (collision escapes)
+# keeps the omni settings.
+planner_server:
+  ros__parameters:
+    GridBased:
+      motion_mode: heading_forward
+      # The search lets travel stray this far from the front (a little over one
+      # 11.25 deg heading bin, so the lattice can turn while it moves); the route it
+      # returns faces exactly along its travel.
+      forward_heading_tolerance_deg: 15.0
+      # Travel outside that cone is charged like a blind move: a side step costs
+      # more than turning to face it, a long reverse more than turning around.
+      forward_off_axis_speed: 0.05     # m/s
+      forward_off_axis_penalty: 10.0   # s per entry
+controller_server:
+  ros__parameters:
+    FollowPath:
+      # Turn on the spot to the new route's direction before MPPI drives it,
+      # instead of handing over 45 deg off and finishing the turn while crabbing.
+      angular_dist_threshold: 0.35
+      angular_disengage_threshold: 0.35
+      # Anticipate the goal yaw only in the last 10 cm, where the critic below
+      # releases the crab charge; the shim finishes the yaw on the spot.
+      GoalAngleCritic:
+        threshold_to_consider: 0.10
+      SharedMotionCostCritic:
+        motion_mode: heading_forward
+        release_distance: 0.10
+        # Each must outweigh TwirlingCritic (10 x mean |wz|), or MPPI keeps the
+        # heading it has and crabs rather than turn to face the route.
+        forward_heading_weight: 30.0
+        forward_heading_tolerance: 0.10  # rad, about 6 deg
+        forward_crab_weight: 30.0
+        forward_crab_speed_floor: 0.05

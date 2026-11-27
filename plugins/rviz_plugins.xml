@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<class_libraries>
+  <library path="openflex_navigation_rviz_panel">
+    <class
+      name="openflex_navigation_rviz_panel/NavigationControlsPanel"
+      type="openflex_navigation_rviz_panel::NavigationControlsPanel"
+      base_class_type="rviz_common::Panel">
+      <description>Goal, pause, resume, cancel, retry and route controls for OpenFlex navigation.</description>
+    </class>
+    <class
+      name="openflex_rtabmap/NavigationSpeedLimits"
+      type="openflex_navigation_rviz_panel::SpeedLimitsPanel"
+      base_class_type="rviz_common::Panel">
+      <description>OpenFlex navigation speed-limit controls for the merged RTAB-Map package.</description>
+    </class>
+    <class
+      name="openflex_navigation_rviz_panel/NavigationPanel"
+      type="openflex_navigation_rviz_panel::SpeedLimitsPanel"
+      base_class_type="rviz_common::Panel">
+      <description>OpenFlex navigation speed-limit controls.</description>
+    </class>
+  </library>
+</class_libraries>

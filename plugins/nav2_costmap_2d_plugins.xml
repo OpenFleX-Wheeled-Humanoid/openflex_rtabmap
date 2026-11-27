@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<class_libraries>
+  <library path="openflex_costmap_layers">
+    <class name="openflex_costmap_layers/RollingStaticLayer"
+           type="openflex_costmap_layers::RollingStaticLayer"
+           base_class_type="nav2_costmap_2d::Layer">
+      <description>Official StaticLayer with bounds covering the rolling window in its own frame.</description>
+    </class>
+  </library>
+  <library path="transient_obstacle_layer">
+    <class name="transient_obstacle_layer/TransientObstacleLayer"
+           type="transient_obstacle_layer::TransientObstacleLayer"
+           base_class_type="nav2_costmap_2d::Layer">
+      <description>
+        Rebuilds the dynamic local costmap layer from the newest confirmed cloud.
+        It does not retain marked cells between cloud updates.
+      </description>
+    </class>
+  </library>
+  <library path="openflex_mppi_inflation_layer">
+    <class name="openflex_mppi_critics/InscribedRadiusInflationLayer"
+           type="openflex_mppi_critics::InscribedRadiusInflationLayer"
+           base_class_type="nav2_costmap_2d::Layer">
+      <description>
+        Nav2 inflation layer with a configurable inscribed cost radius. The configured robot footprint remains unchanged.
+      </description>
+    </class>
+  </library>
+</class_libraries>

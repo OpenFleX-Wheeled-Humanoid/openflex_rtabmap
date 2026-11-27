@@ -1,0 +1,17 @@
+rtabmap_safety_cloud_filter:
+  ros__parameters:
+    input_topic: /rtabmap/livox_raw
+    output_topic: /rtabmap/livox_safety
+    target_frame: base_link
+    transform_timeout: 0.1
+    log_interval_sec: 2.0
+    stamp_now: true
+    # Reject zero-distance Livox placeholders before they become persistent
+    # points at the sensor mounting position in base_link.
+    min_range: 0.05
+    # The native preprocessor reuses the mapping wedge parameters for this
+    # output. Keep the safety cloud geometry identical to the mapping cloud.
+    voxel_size: 0.10
+    # Do not discard isolated returns here. Downstream collision confirmation
+    # owns the optional spatial and temporal validation.
+    min_neighbor_voxels: 0

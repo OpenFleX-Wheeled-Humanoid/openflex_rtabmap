@@ -1,0 +1,25 @@
+rtabmap_common_radius_filter:
+  ros__parameters:
+    radius_filter_enabled: true
+    radius_filter_radius: 0.05
+    # One neighbour is enough: two returns within the radius are a surface.
+    # Two neighbours removed 82 % of the floor returns at 2-6 m (grazing angle).
+    radius_filter_min_neighbors: 1
+    # Livox returns spread out with range; a fixed 5 cm radius deleted nearly every
+    # return beyond 8 m, leaving ICP with floor only in large spaces. Gradient radius 3 % of range (5 cm up to 1.7 m, 18 cm at 6 m, 30 cm at 10 m):
+    # pure angular spacing (2 %) still dropped floor returns seen at a grazing angle.
+    radius_filter_range_ratio: 0.03
+    # Within 1 m of the LiDAR a return needs 4 neighbours within the fixed 5 cm.
+    # No reflectivity cut: the "dark halo" it removed was a black suitcase
+    # (reflectivity 2-3), and with it gone the chassis drove into the suitcase
+    # (navigation_session_20261111_164553, 112-115 s).
+    radius_filter_near_range: 1.0
+    radius_filter_near_min_neighbors: 4
+    # 0: the preprocessor's noise filters (Livox tag, body wedge, gradient radius,
+    # mapping voxel support) act at every range; their radius and voxel already
+    # loosen with distance, so far returns get only light filtering. The multi-frame
+    # checks in mapping_cloud_validator.yaml and global_obstacle_confirmation.yaml
+    # stay within 6 m.
+    filter_max_range: 0.0
+    # The reflection noise filter reviews only 0.10-2 m from the LiDAR.
+    reflection_noise_filter_max_range: 2.0

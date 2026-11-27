@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<class_libraries>
+  <library path="openflex_mppi_critics">
+    <class type="mppi::critics::FootprintObstaclesCritic" base_class_type="mppi::critics::CriticFunction">
+      <description>Nav2 obstacle scoring with full footprint checks independent of inflation radius.</description>
+    </class>
+    <class type="mppi::critics::SwerveFeasibilityCritic" base_class_type="mppi::critics::CriticFunction">
+      <description>Score finite steering transitions and their executed collision footprint.</description>
+    </class>
+    <class type="mppi::critics::SharedMotionCostCritic" base_class_type="mppi::critics::CriticFunction">
+      <description>Scores rollouts with the motion cost shared with the global planner.</description>
+    </class>
+    <class type="mppi::critics::LateralMotionCritic" base_class_type="mppi::critics::CriticFunction">
+      <description>Penalise crab angle while cruising so path tracking turns like a car; released near the goal.</description>
+    </class>
+    <class type="mppi::critics::PathOrientationCritic" base_class_type="mppi::critics::CriticFunction">
+      <description>PathAngleCritic that follows the path heading on the planner's rotation-free translations.</description>
+    </class>
+    <class type="mppi::critics::TracedPathAlignCritic" base_class_type="mppi::critics::CriticFunction">
+      <description>Nav2 Humble PathAlignCritic with decision-snapshot occupancy diagnostics.</description>
+    </class>
+  </library>
+</class_libraries>

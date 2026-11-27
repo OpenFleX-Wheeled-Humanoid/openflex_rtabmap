@@ -1,0 +1,79 @@
+rtabmap:
+  ros__parameters:
+    Mem/IncrementalMemory: 'false'
+    Mem/LocalizationReadOnly: 'true'
+    Mem/InitWMWithAllNodes: 'true'
+    Mem/BinDataKept: 'true'
+    # Do not reuse the previous localization session's final pose. Starting
+    # the new session at the map origin is only a search seed: all working
+    # memory nodes are loaded and the registration stage must replace the seed
+    # verified by the live RGB-D/LiDAR observation.
+    RGBD/StartAtOrigin: 'true'
+    RGBD/LinearUpdate: '0.02'
+    RGBD/AngularUpdate: '0.02'
+    RGBD/OptimizeFromGraphEnd: 'false'
+    RGBD/ProximityBySpace: 'true'
+    RGBD/ProximityMaxGraphDepth: '0'
+    # RTAB-Map uses proximity candidates from the saved graph. Comparing a
+    # short path rather than a single scan gives ICP enough overlap to verify
+    # the pose against the saved Livox map. Zero would disable this mode.
+    RGBD/ProximityPathMaxNeighbors: '10'
+    RGBD/ProximityGlobalScanMap: 'true'
+    # Performance (localization only). With ProximityGlobalScanMap every
+    # proximity attempt re-filters the whole assembled map: Icp/VoxelSize is
+    # applied to all ~2.2M raw points of the 253 saved scans, then normals and
+    # a search tree are rebuilt. Thinning the saved scans once, at load, to the
+    # same 0.1 m leaves the matching grid unchanged and removes the repeated
+    # 2.2M-point filtering. (Live scans are thinned to the same 0.1 m that ICP
+    # already uses.)
+    Mem/LaserScanVoxelSize: '0.1'
+    # Proximity candidates: saved nodes within this radius of the current
+    # estimate (default 10 m). Global place recognition (Rtabmap/LoopThr) is
+    # separate and still searches the whole map.
+    RGBD/LocalRadius: '4.0'
+    # The strongest live visual hypothesis was ~0.1003. Keep it eligible for
+    # geometric Visual+ICP validation instead of rejecting it at 0.11.
+    Rtabmap/LoopThr: '0.05'
+    Kp/MaxFeatures: '1000'
+    # The live D435 candidates repeatedly reach 10-11 inliers, then undergo
+    # Livox ICP geometric verification through Reg/Strategy=2. Keeping the
+    # threshold at 10 admits those candidates without accepting visual-only
+    # localization.
+    Vis/MinInliers: '10'
+    # The saved map was built with PnP visual constraints. During live
+    # localization, the short odometry cache makes the optional visual
+    # bundle-adjustment collapse otherwise viable 10-11-inlier candidates to
+    # zero inliers. Keep PnP's RANSAC result and let the following Livox ICP
+    # stage in Reg/Strategy=2 perform the metric verification.
+    Vis/BundleAdjustment: '0'
+    # A stationary first observation should be validated immediately; keeping
+    # the default odometry cache of 10 makes localization wait for motion.
+    RGBD/MaxOdomCacheSize: '1'
+    # Localization starts from a global candidate, so use a less brittle ICP
+    # acceptance ratio than mapping. The final pose is still validated by the
+    # visual/ICP registration and 3-DoF constraints.
+    # ICP as in RTAB-Map's lidar3d example (0.1 m voxel, 1 m correspondence
+    # distance, 70 % outliers, 20 % overlap). The 0.05 m voxel with the default
+    # 0.1 m correspondence distance jumped 20-50 cm between matches in an open
+    # space (navigation_session_20261109_184822).
+    Icp/CorrespondenceRatio: '0.2'
+    Icp/VoxelSize: '0.1'
+    Icp/MaxCorrespondenceDistance: '1.0'
+    Icp/Strategy: '1'
+    Icp/OutlierRatio: '0.7'
+    Icp/Iterations: '10'
+    Icp/Epsilon: '0.001'
+    Icp/PointToPlaneK: '20'
+    Icp/PointToPlaneRadius: '0'
+    # Match the mapping-time validation envelope. A global visual candidate
+    # may have a modest yaw/position error; ICP is still required to meet the
+    # correspondence-ratio check before RTAB-Map accepts it.
+    Icp/MaxTranslation: '1.5'
+    Icp/MaxRotation: '0.78'
+    Icp/PointToPlane: 'true'
+    Grid/FromDepth: 'false'
+    Grid/3D: 'false'
+    # customer_map_v7 stores RGB-D images, visual features and Livox scans.
+    # Strategy 2 is RTAB-Map's official Visual+ICP registration mode.
+    Reg/Strategy: '2'
+    Reg/Force3DoF: 'true'

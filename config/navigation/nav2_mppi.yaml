@@ -1,0 +1,519 @@
+# One motion cost for the global planner and the MPPI critics. Both servers read
+# these values, so "slide or turn" gets the same answer in both places.
+/**:
+  ros__parameters:
+    motion_cost:
+      cruise_speed: 0.30          # m/s; time scale of the cost, not the speed cap
+      edge_speed: 0.10            # m/s allowed at the visible limit
+      blind_speed: 0.10           # m/s beyond it; matches the speed limiter's guard
+      clear_angle_deg: 90.0       # motion direction from the chassis front
+      # Travel more than 90 deg from the front is backing up. It is charged as blind:
+      # slow, plus blind_penalty per entry, so turning on the spot (pi / yaw_rate,
+      # 6.3 s for a half turn) always wins and backing is left for dead ends where
+      # the chassis cannot turn. With 135 deg and 2 s the planner slid back-diagonally
+      # instead of turning, and MPPI swung forward and back (2026-11-11, 13:13 run).
+      visible_angle_deg: 90.0
+      yaw_rate: 0.50              # rad/s
+      realign_rate: 2.0           # rad/s, wheels re-steering to a new direction
+      clearance_weight: 4.0       # shared soft clearance preference; hard footprint unchanged
+      direction_preference: 0.15  # time penalty at 90 deg, grows with angle squared
+      blind_penalty: 10.0         # s, each entry into the blind sector (backing up)
+      min_direction_move: 0.01    # m
+amcl:
+  ros__parameters:
+    use_sim_time: false
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: /odom_fused
+    # Keep Nav2's Humble default BT node set and append the OpenFlex path
+    # guards. This list replaces the Nav2 default when specified.
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+      - openflex_nav_bt_nodes
+    # navigation.launch.py resolves the package-local behavior tree. It keeps
+    # the action active and refreshes a smoothed, collision-checked route at 3 Hz.
+    # A still-valid accepted route is retained; candidates replace it only for
+    # a changed goal, missing route, or confirmed invalidity.
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 20.0  # Match model_dt and keep the control cycle schedulable
+    publish_zero_velocity: true
+    min_x_velocity_threshold: 0.01
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.01
+    odom_topic: /odom_fused
+    # Feed the same active linear speed cap into MPPI that the command limiter
+    # enforces downstream, so its rollout uses the achievable velocity range.
+    speed_limit_topic: /speed_limit
+    progress_checker_plugin: progress_checker
+    goal_checker_plugins: [general_goal_checker]
+    controller_plugins: [FollowPath, OmniFallback]
+    progress_checker:
+      # Position only. The fused odometry heading drifts about 0.37 deg/s at
+      # standstill (gyro bias), so PoseProgressChecker's 0.06 rad angle test
+      # counted the drift as progress and never aborted a 30 s stall
+      # (2026-11-02 session). An in-place turn of up to 180 deg at the
+      # 0.5 rad/s navigation yaw limit takes about 7 s, well inside 15 s.
+      plugin: nav2_controller::SimpleProgressChecker
+      # The swerve base must align its modules before it can translate.  At
+      # the navigation speed limit (0.10 m/s), requiring 15 cm in 10 seconds
+      # turns a normal steering pause into a false FollowPath failure.  Keep
+      # the checker active, but measure short real progress over a longer
+      # window so a genuine blockage still aborts navigation.
+      required_movement_radius: 0.06
+      movement_time_allowance: 15.0
+    general_goal_checker:
+      plugin: nav2_controller::StoppedGoalChecker
+      # Keep holonomic route tracking independent from chassis heading, but
+      # honor RViz's final goal-arrow orientation once the goal position has
+      # been reached and translation has stopped.
+      xy_goal_tolerance: 0.05
+      yaw_goal_tolerance: 0.10
+      trans_stopped_velocity: 0.02
+      rot_stopped_velocity: 0.02
+      # Keep checking XY through the Rotation Shim's final in-place yaw phase.
+      stateful: false
+    FollowPath:
+      # MPPI tracks the cost-aware global route and controls all three planar
+      # degrees of freedom of the four-wheel-steer chassis. The launch files set
+      # FollowPath.plugin from strict_path_heading (the shim finishes the goal yaw).
+      # Do not set it here: a value under the node name outranks the launch one.
+      # Upstream Rotation Shim with the angular-braking compatibility backport.
+      primary_controller: openflex_mppi_controller::MPPIController
+      # Match the WS4 startup-alignment behavior: rotate when the initial path
+      # heading error exceeds 45 degrees, then hand off to MPPI within that angle.
+      angular_dist_threshold: 0.7853981633974483
+      angular_disengage_threshold: 0.7853981633974483
+      # Sample early enough to recover path tangent on short goals, rather than
+      # falling back to the RViz terminal yaw when the route is shorter.
+      forward_sampling_distance: 0.25
+      # The operator's live yaw limit clips this command downstream; setting
+      # the shim to the hardware ceiling lets the speed panel control it.
+      rotate_to_heading_angular_vel: 1.00
+      # Match the downstream smoother; open-loop ramp crosses the module
+      # deadband without waiting for odometry to move on the first tick.
+      max_angular_accel: 0.50
+      simulate_ahead_time: 1.0
+      closed_loop: false
+      # Rotation Shim owns the final yaw after XY arrival.
+      rotate_to_goal_heading: true
+      # Increased time horizon for better lookahead and smoother motion
+      # 2.8 s horizon. 70 steps (3.5 s) left MPPI at ~14 Hz instead of 20 Hz
+      # on the robot (session 20261029_050419), adding command jitter.
+      time_steps: 56
+      model_dt: 0.05
+      # Reduced batch size to keep computational load balanced
+      batch_size: 1000  # Reduced from 1200
+      # Panel sampling envelope; the live limit bounds the planar vector.
+      # Out-of-map footprints and full braking checks still reject unsafe motion:
+      # with the 2.8 s horizon a rollout along one axis leaves the 5 m window
+      # above about 0.73 m/s.
+      vx_max: 1.00
+      # Match the downstream smoother's reverse envelope. Direction preferences
+      # remain in SharedMotionCostCritic and the perception speed limiter.
+      vx_min: -0.10
+      vy_max: 1.00
+      wz_max: 1.00
+      # The compatibility adapter consumes these in the upstream state-only
+      # acceleration predictor. Match velocity_smoother.yaml's achievable ramp.
+      ax_max: 0.30
+      ax_min: -0.30
+      ay_max: 0.30
+      ay_min: -0.30
+      az_max: 0.50
+      # Keep the original forward sampling variance while the speed cap can be
+      # raised at runtime; verify tracking behavior in simulation before tuning.
+      vx_std: 0.20
+      # Sideways and yaw samples stay, at about half the forward spread: at
+      # 0.15 m/s the old 0.20/0.15 left ~0.03 m/s and ~0.08 rad/s of residual
+      # noise after Savitzky-Golay, i.e. +/-7-9 deg of wheel steering swing
+      # (session 20261107_201629).
+      vy_std: 0.10
+      wz_std: 0.08
+      # The spread actually sampled follows the speed panel: ratio x the active speed
+      # (or yaw) ceiling, never below the minimum. The values above apply only with
+      # this disabled. At 0.48 m/s and 0.5 rad/s it reproduces 0.19/0.10/0.08; at the
+      # default 0.15 m/s it is 0.06/0.03/0.08, inside the -0.10..0.15 range it samples.
+      NoiseScaling:
+        enabled: true
+        vx_ratio: 0.40
+        vy_ratio: 0.20
+        wz_ratio: 0.16
+        min_vx_std: 0.03
+        min_vy_std: 0.02
+        min_wz_std: 0.04
+      iteration_count: 1
+      regenerate_noises: false
+      # At 1 m/s the 3.5 s rollout needs at least 3.5 m of forward path.
+      prune_distance: 4.0
+      transform_tolerance: 0.2
+      temperature: 0.3
+      gamma: 0.015
+      # Cross-cycle output changes only. An achievable acceleration/braking
+      # step is free; the total fee saturates at 0.6 for all axes together.
+      # No preferred travel direction, wheel-angle fee, or command hold.
+      CommandContinuity:
+        enabled: false
+        cost_weight: 0.6
+        reference_timeout: 0.25  # discard stale history; never hold a command
+      motion_model: Omni
+      visualize: false
+      critics: [ConstraintCritic, FootprintObstaclesCritic, GoalCritic, GoalAngleCritic, TracedPathAlignCritic, PathFollowCritic, SharedMotionCostCritic, TwirlingCritic, SwerveFeasibilityCritic]
+      ConstraintCritic:
+        enabled: true
+      # Nav2 obstacle scoring; always check the rectangle with the configured cost field.
+      FootprintObstaclesCritic:
+        enabled: true
+        consider_footprint: true
+        # Collisions only: soft clearance is charged by SharedMotionCostCritic,
+        # with the same function the planner uses.
+        repulsion_weight: 0.0
+        inflation_radius: 0.40
+        inflation_inscribed_radius: 0.10
+        # Distance estimation must use the same exponential field as the
+        # costmap. Humble's default is 10.0, our inflation layers use 3.0.
+        cost_scaling_factor: 3.0
+        collision_cost: 10000.0
+        # Dynamic obstacles must dominate path-following as soon as a rollout
+        # enters the configured footprint outline.
+        critical_weight: 50.0
+        # Trajectories are scored in parallel slices (results do not depend on
+        # the thread count). 1 restores single-threaded scoring.
+        num_threads: 4
+        # Ordinary tracking never masks lethal cells. Explicit recovery owns
+        # the non-deepening overlap exception and does not change the costmap.
+        start_escape_distance: 0.0
+        start_overlap_depth: 0.07
+      GoalCritic:
+        enabled: true
+        cost_weight: 30.0
+        # Use the upstream 1.4 m attraction horizon so a bounded rollout
+        # cannot settle before reaching the final positional approach.
+        threshold_to_consider: 1.40
+      GoalAngleCritic:
+        enabled: true
+        cost_weight: 10.0
+        # Anticipate the requested yaw near the goal; release path-heading
+        # scoring at the same radius. Shim finishes yaw after positional arrival.
+        threshold_to_consider: 0.35
+      # Pulls rollouts back onto the route's positions. Headings stay out of it
+      # (use_path_orientations: false), so this does not make the chassis face the path.
+      TracedPathAlignCritic:
+        enabled: true
+        cost_weight: 40.0
+        threshold_to_consider: 0.35
+        offset_from_furthest: 2
+        max_path_occupancy_ratio: 0.07
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_weight: 30.0
+        threshold_to_consider: 0.15
+      # Rollouts pay the seconds the shared motion cost charges above straight cruising:
+      # perception sector, turning, wheel re-steering, clearance at the body outline.
+      # The planner's heading is a reference only, past heading_tolerance (30 deg).
+      # This is the omni motion mode; motion_mode:=heading_forward loads
+      # nav2_heading_forward.yaml on top of this file.
+      SharedMotionCostCritic:
+        enabled: true
+        cost_weight: 1.0
+        heading_weight: 1.0
+        heading_tolerance: 0.52
+        offset_from_furthest: 6
+        release_distance: 0.35
+        clearance_stride: 4
+        direction_sample_distance: 0.10
+        direction_preference: 0.0
+        num_threads: 4
+      TwirlingCritic:
+        enabled: true
+        # Official default discourages needless yaw reversals while retaining
+        # the Rotation Shim's bounded initial alignment.
+        cost_weight: 10.0
+      SwerveFeasibilityCritic:
+        enabled: true
+        num_threads: 4
+        cost_weight: 4.0
+        # Do not relax steering feasibility half a metre before the goal.
+        # With the previous default (0.50 m), a chained goal could enter the
+        # low-speed terminal mode while still 10-20 cm away and settle into a
+        # command that the wheel deadband could not realize.
+        terminal_distance: 0.10
+        terminal_cost_weight: 0.10
+        deadband_violation_cost_weight: 300.0
+        # Simulate the actual hardware deadband; score weak motion separately.
+        module_speed_deadband: 0.02
+        preferred_module_speed: 0.04
+        half_wheelbase: 0.21
+        half_track: 0.2735
+        wheel_radius: 0.075
+        max_wheel_speed: 1.2
+        wheel_accel_limit: 1.0
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    expected_planner_frequency: 5.0
+    planner_plugins: [GridBased]
+    GridBased:
+      # Heading is searched, not derived from the path: motion only has to stay
+      # inside the perception sector (motion_cost above). Every returned pose
+      # passes the same outline check IsPathValid uses, so routes are not rejected.
+      # This is the omni motion mode; motion_mode:=heading_forward loads
+      # nav2_heading_forward.yaml on top of this file.
+      plugin: openflex_se2_planner/Se2Planner
+      heading_bins: 32
+      search_step: 0.10
+      fine_search_step: 0.05
+      tolerance: 0.05
+      allow_unknown: false
+      max_planning_time: 2.0
+      heuristic_weight: 1.1
+      escape_distance: 0.30
+      # An occupied goal is replaced by the nearest pose within this radius that
+      # the chassis fits and the robot can reach, instead of failing the goal.
+      occupied_goal_search_radius: 2.0
+      corner_radius: 0.25
+      # s per metre the robot centre spends on an inflated cell. Routes keep to free
+      # cells wherever they connect and enter inflation only where it is too narrow:
+      # 10 recorded plans of navigation_session_20261112_110245 went from 0.01-0.32 m
+      # in the band to none, at most 2 cm longer.
+      band_penalty: 50.0
+      # m a straightened stretch may pass from the searched route near inflation;
+      # away from it straightening is free.
+      max_shortcut_deviation: 0.10
+      pose_spacing: 0.05
+      pose_yaw_spacing: 0.10
+smoother_server:
+  ros__parameters:
+    use_sim_time: false
+    smoother_plugins: [simple_smoother]
+    simple_smoother:
+      plugin: nav2_smoother::SimpleSmoother
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+behavior_server:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_link
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: [spin, backup, drive_on_heading, wait]
+    spin:
+      plugin: nav2_behaviors/Spin
+    backup:
+      plugin: nav2_behaviors/BackUp
+    drive_on_heading:
+      plugin: nav2_behaviors/DriveOnHeading
+    wait:
+      plugin: nav2_behaviors/Wait
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      # Increased update frequency for fresher obstacle data to MPPI
+      update_frequency: 10.0  # Keep at 10.0 (already good)
+      publish_frequency: 8.0   # Increased from 5.0
+      global_frame: odom
+      robot_base_frame: base_link
+      rolling_window: true
+      track_unknown_space: true
+      # Cover the full rollout and padded body at the maximum diagonal speed.
+      width: 5
+      height: 5
+      resolution: 0.03
+      # Livox frames are intentionally delayed while IMU TF catches up and
+      # RTAB-Map computes map->odom.  The observed pipeline delay is ~0.75 s.
+      transform_tolerance: 1.0
+      robot_radius: 0.0
+      # The chassis outline grown 3 cm along its shape (config/robot/robot_footprint.yaml
+      # `collision`, generated from the swerve_description meshes). The margin is in the
+      # outline itself: Nav2's padding pushes each vertex along its x/y signs, which
+      # would pull the wheel pods' inner sides inward on this concave shape.
+      footprint: '[[-0.258, -0.378], [-0.218, -0.387], [-0.172, -0.381], [-0.145, -0.370], [-0.113, -0.344], [-0.103, -0.333], [-0.088, -0.306], [-0.078, -0.259], [0.079, -0.259], [0.083, -0.288], [0.095, -0.319], [0.102, -0.329], [0.134, -0.362], [0.174, -0.381], [0.219, -0.387], [0.258, -0.378], [0.285, -0.364], [0.311, -0.340], [0.335, -0.298], [0.342, -0.255], [0.366, -0.242], [0.382, -0.226], [0.395, -0.204], [0.398, -0.189], [0.399, -0.066], [0.406, -0.056], [0.409, -0.042], [0.409, 0.036], [0.406, 0.050], [0.399, 0.060], [0.398, 0.190], [0.395, 0.205], [0.382, 0.228], [0.366, 0.244], [0.342, 0.257], [0.333, 0.306], [0.320, 0.328], [0.295, 0.357], [0.260, 0.378], [0.215, 0.387], [0.172, 0.382], [0.144, 0.369], [0.109, 0.340], [0.089, 0.310], [0.084, 0.292], [0.060, 0.294], [0.045, 0.291], [0.023, 0.269], [0.021, 0.259], [-0.078, 0.259], [-0.085, 0.296], [-0.095, 0.322], [-0.108, 0.340], [-0.138, 0.366], [-0.176, 0.383], [-0.218, 0.387], [-0.257, 0.379], [-0.284, 0.365], [-0.311, 0.340], [-0.335, 0.298], [-0.342, 0.256], [-0.358, 0.249], [-0.381, 0.229], [-0.395, 0.205], [-0.398, 0.190], [-0.399, -0.180], [-0.395, -0.204], [-0.382, -0.226], [-0.362, -0.246], [-0.342, -0.255], [-0.333, -0.306], [-0.316, -0.334], [-0.294, -0.357]]'
+      footprint_padding: 0.0
+      # Keep the exported map in the execution costmap too. Without this layer,
+      # MPPI only sees live LiDAR and can cut through saved obstacles hidden by
+      # the robot body at the sides or rear.
+      plugins: [static_layer, transient_obstacle_layer, inflation_layer]
+      static_layer:
+        # Report the rolling window in odom; upstream Humble reports map bounds.
+        plugin: openflex_costmap_layers/RollingStaticLayer
+        map_topic: /map
+        map_subscribe_transient_local: true
+        # Occupied cells from the exported map are hard lethal cells. The
+        # inflation layer remains a graded cost field around them.
+        lethal_cost_threshold: 100
+        trinary_costmap: true
+      transient_obstacle_layer:
+        plugin: transient_obstacle_layer/TransientObstacleLayer
+        enabled: true
+        topic: /rtabmap/navigation_obstacle_cloud
+        localization_state_topic: /rtabmap/localization_state
+        memory_frame: odom
+        input_height_filtered: true
+        min_obstacle_height: -0.10
+        max_obstacle_height: 2.5
+        # Reduce timeout to clear stale/false obstacles faster
+        cloud_timeout: 0.80  # Reduced from 1.50
+        max_cloud_age: 0.60  # Reduced from 1.20
+        # A cell missing from one scan stays drawn until gone this long (~2-3 scans
+        # at 8 Hz): sparse or distant returns otherwise blink in and out.
+        hold_duration: 0.30
+        # Three rules: a reported cell is remembered at once; it is forgotten 30 s
+        # after it was last reported; it goes earlier only when a beam of the full
+        # LiDAR cloud passes through that spot at the obstacle's height and comes
+        # back from beyond it, OR a separately identified zero-return beam crosses
+        # it. Missing/filtered points alone never clear. Current obstacles win.
+        memory_duration: 30.0
+        memory_max_range: 8.0
+        memory_sensor_offset: 0.30   # MID-360 in base_link: (0.30, 0, 0.12)
+        memory_sensor_height: 0.12
+        memory_clear_margin: 0.10
+        memory_clear_height_tolerance: 0.05
+        # A beam up to 10 cm over the highest point seen in a cell still clears it:
+        # trail cells near the robot 14 -> 0 (mean, 90-240 s) and 52 -> 26 (330-395 s)
+        # in navigation_session_20261111_181714; the black suitcase of
+        # 20261111_164553 kept all 19 remembered cells. 30 cm or no height check
+        # dropped 20 % / 35 % of the suitcase.
+        memory_clear_height_tolerance_above: 0.10
+        memory_clear_min_height: -0.05
+        memory_clearing_topic: /rtabmap/livox_safety
+        memory_no_return_clearing_topic: /rtabmap/livox_no_return_clearing
+      inflation_layer:
+        plugin: openflex_mppi_critics/InscribedRadiusInflationLayer
+        # Keep the actual footprint for hard checks, while making 253's cost
+        # radius 0.10 m and the 1-252 soft-cost band a further 0.30 m.
+        inscribed_cost_radius: 0.10
+        inflation_radius: 0.40
+        cost_scaling_factor: 3.0
+      always_send_full_costmap: true
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      update_frequency: 2.0
+      publish_frequency: 2.0
+      global_frame: map
+      robot_base_frame: base_link
+      resolution: 0.03
+      transform_tolerance: 1.0
+      track_unknown_space: true
+      robot_radius: 0.0
+      # The chassis outline grown 3 cm along its shape (config/robot/robot_footprint.yaml
+      # `collision`, generated from the swerve_description meshes). The margin is in the
+      # outline itself: Nav2's padding pushes each vertex along its x/y signs, which
+      # would pull the wheel pods' inner sides inward on this concave shape.
+      footprint: '[[-0.258, -0.378], [-0.218, -0.387], [-0.172, -0.381], [-0.145, -0.370], [-0.113, -0.344], [-0.103, -0.333], [-0.088, -0.306], [-0.078, -0.259], [0.079, -0.259], [0.083, -0.288], [0.095, -0.319], [0.102, -0.329], [0.134, -0.362], [0.174, -0.381], [0.219, -0.387], [0.258, -0.378], [0.285, -0.364], [0.311, -0.340], [0.335, -0.298], [0.342, -0.255], [0.366, -0.242], [0.382, -0.226], [0.395, -0.204], [0.398, -0.189], [0.399, -0.066], [0.406, -0.056], [0.409, -0.042], [0.409, 0.036], [0.406, 0.050], [0.399, 0.060], [0.398, 0.190], [0.395, 0.205], [0.382, 0.228], [0.366, 0.244], [0.342, 0.257], [0.333, 0.306], [0.320, 0.328], [0.295, 0.357], [0.260, 0.378], [0.215, 0.387], [0.172, 0.382], [0.144, 0.369], [0.109, 0.340], [0.089, 0.310], [0.084, 0.292], [0.060, 0.294], [0.045, 0.291], [0.023, 0.269], [0.021, 0.259], [-0.078, 0.259], [-0.085, 0.296], [-0.095, 0.322], [-0.108, 0.340], [-0.138, 0.366], [-0.176, 0.383], [-0.218, 0.387], [-0.257, 0.379], [-0.284, 0.365], [-0.311, 0.340], [-0.335, 0.298], [-0.342, 0.256], [-0.358, 0.249], [-0.381, 0.229], [-0.395, 0.205], [-0.398, 0.190], [-0.399, -0.180], [-0.395, -0.204], [-0.382, -0.226], [-0.362, -0.246], [-0.342, -0.255], [-0.333, -0.306], [-0.316, -0.334], [-0.294, -0.357]]'
+      footprint_padding: 0.0
+      # The global planner needs the same live obstacle evidence as the local
+      # tracker.
+      # Otherwise it can repeatedly restore a saved-map path through a newly
+      # observed obstacle while the local controller is trying to avoid it.
+      plugins: [static_layer, transient_obstacle_layer, inflation_layer]
+      static_layer:
+        plugin: nav2_costmap_2d::StaticLayer
+        map_topic: /map
+        map_subscribe_transient_local: true
+        lethal_cost_threshold: 100
+        trinary_costmap: true
+      transient_obstacle_layer:
+        plugin: transient_obstacle_layer/TransientObstacleLayer
+        enabled: true
+        topic: /rtabmap/navigation_obstacle_cloud
+        localization_state_topic: /rtabmap/localization_state
+        memory_frame: odom
+        pause_on_localization_correction: true
+        correction_request_topic: /rtabmap/localization_correction_request
+        correction_status_topic: /rtabmap/global_obstacle_layer_status
+        input_height_filtered: true
+        min_obstacle_height: -0.10
+        max_obstacle_height: 2.5
+        # Reduce timeout to clear stale/false obstacles faster
+        cloud_timeout: 0.80  # Reduced from 1.50
+        max_cloud_age: 0.60  # Reduced from 1.20
+        # A cell missing from one scan stays drawn until gone this long (~2-3 scans
+        # at 8 Hz): sparse or distant returns otherwise blink in and out.
+        hold_duration: 0.30
+        # Three rules: a reported cell is remembered at once; it is forgotten 30 s
+        # after it was last reported; it goes earlier only when a beam of the full
+        # LiDAR cloud passes through that spot at the obstacle's height and comes
+        # back from beyond it, OR a separately identified zero-return beam crosses
+        # it. Missing/filtered points alone never clear. Current obstacles win.
+        memory_duration: 30.0
+        memory_max_range: 8.0
+        memory_sensor_offset: 0.30   # MID-360 in base_link: (0.30, 0, 0.12)
+        memory_sensor_height: 0.12
+        memory_clear_margin: 0.10
+        memory_clear_height_tolerance: 0.05
+        # A beam up to 10 cm over the highest point seen in a cell still clears it:
+        # trail cells near the robot 14 -> 0 (mean, 90-240 s) and 52 -> 26 (330-395 s)
+        # in navigation_session_20261111_181714; the black suitcase of
+        # 20261111_164553 kept all 19 remembered cells. 30 cm or no height check
+        # dropped 20 % / 35 % of the suitcase.
+        memory_clear_height_tolerance_above: 0.10
+        memory_clear_min_height: -0.05
+        memory_clearing_topic: /rtabmap/livox_safety
+        memory_no_return_clearing_topic: /rtabmap/livox_no_return_clearing
+      inflation_layer:
+        plugin: openflex_mppi_critics/InscribedRadiusInflationLayer
+        inscribed_cost_radius: 0.10
+        inflation_radius: 0.40
+        cost_scaling_factor: 3.0
+      always_send_full_costmap: true
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: false
+    loop_rate: 20
+    stop_on_failure: false

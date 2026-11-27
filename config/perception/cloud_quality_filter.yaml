@@ -1,0 +1,15 @@
+rtabmap_mapping_cloud_quality:
+  ros__parameters:
+    input_topic: /rtabmap/scan_cloud_self_filtered
+    output_topic: /rtabmap/scan_cloud
+    target_frame: base_link
+    transform_timeout: 0.15
+    min_height: -1.0
+    max_height: 3.0
+    # Distant walls and pillars are what ICP aligns to in a large open space.
+    max_range: 30.0
+    # Voxel support at every range: a return needs one occupied neighbouring 15 cm
+    # voxel. Removes lone far returns (the isolated black grid cells) while keeping
+    # ~97 % of real far returns; 3 cm / 3 neighbours removed most beyond 2 m.
+    voxel_size: 0.15
+    min_neighbor_voxels: 1

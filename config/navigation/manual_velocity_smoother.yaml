@@ -1,0 +1,17 @@
+rtabmap_manual_velocity_smoother:
+  ros__parameters:
+    smoothing_frequency: 20.0
+    scale_velocities: true
+    feedback: OPEN_LOOP
+    # Match the RViz panel's explicit 0.05-1.00 m/s and rad/s range. Manual
+    # commands remain downstream of Collision Monitor and cannot bypass it.
+    max_velocity: [1.00, 1.00, 1.00]
+    min_velocity: [-1.00, -1.00, -1.00]
+    # Mouse buttons publish their target immediately; smooth their physical
+    # entry/exit without imposing navigation's deliberately slow envelope.
+    max_accel: [0.75, 0.75, 1.00]
+    max_decel: [-1.00, -1.00, -1.20]
+    odom_topic: /odom_fused
+    odom_duration: 0.1
+    deadband_velocity: [0.01, 0.01, 0.01]
+    velocity_timeout: 0.5

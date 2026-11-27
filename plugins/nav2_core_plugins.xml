@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<class_libraries>
+  <library path="openflex_mppi_controller">
+    <class name="openflex_mppi_controller::MPPIController" type="openflex_mppi_controller::MPPIController" base_class_type="nav2_core::Controller">
+      <description>Official Humble MPPI optimizer with independent runtime speed ceilings.</description>
+    </class>
+  </library>
+  <library path="openflex_rotation_shim_controller">
+    <class name="openflex_rotation_shim_controller::RotationShimController" type="openflex_rotation_shim_controller::RotationShimController" base_class_type="nav2_core::Controller">
+      <description>Official Nav2 Humble shim with Jazzy braking backport.</description>
+    </class>
+  </library>
+  <library path="openflex_se2_planner_plugin">
+    <class name="openflex_se2_planner/Se2Planner" type="openflex_se2_planner::Se2Planner" base_class_type="nav2_core::GlobalPlanner">
+      <description>SE(2) search where heading is free and motion direction stays inside the LiDAR sector.</description>
+    </class>
+  </library>
+</class_libraries>

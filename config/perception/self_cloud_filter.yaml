@@ -1,0 +1,22 @@
+rtabmap_mapping_self_filter:
+  ros__parameters:
+    input_topic: /rtabmap/livox_deskewed
+    output_topic: /rtabmap/scan_cloud_self_filtered
+    target_frame: base_link
+    transform_timeout: 0.1
+    log_interval_sec: 2.0
+    # Open-ended blind-zone wedge tuned in the OpenFlex editor, in base_link coordinates.
+    wedge:
+      enabled: true
+      front_x: 0.37
+      center_y: -0.01
+      front_y_min: -0.38
+      front_y_max: 0.32
+      z_min: -0.19
+      z_max: 1.10
+      opening_angle_deg: 10.0
+      top_opening_angle_deg: 36.0
+      extends_toward: -X
+      infinite: true
+    use_robot_link_frames: false
+    robot_link_radius: 0.0

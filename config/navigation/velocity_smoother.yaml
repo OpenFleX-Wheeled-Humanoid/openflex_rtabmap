@@ -1,0 +1,29 @@
+rtabmap_navigation_velocity_smoother:
+  ros__parameters:
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: OPEN_LOOP
+    # Integrate the acceleration ramp from the last smoothed command. With
+    # CLOSED_LOOP the first 0.015 m/s / 0.025 rad/s step can be below the
+    # module drive deadband: odometry stays zero and the ramp never advances.
+    # Wheel alignment and physical wheel-speed limits remain enforced by the
+    # swerve controller, rather than boosting the smoothed Twist downstream.
+    # Per-axis ceiling only (a 1, 1 diagonal leaves here at 1.414 m/s); the
+    # navigation_speed_limiter after this stage caps the planar speed at the
+    # panel limit, at most 1 m/s.
+    max_velocity: [1.00, 1.00, 1.00]
+    # MPPI keeps reverse at a low ceiling (-0.10 m/s), but it still needs a
+    # small reverse component for a feasible swerve correction.  Clamping vx
+    # to zero here made the downstream command disagree with MPPI and left
+    # chained goals rotating in place.
+    min_velocity: [-0.10, -1.00, -1.00]
+    # Limit the acceleration change seen by the steering modules without
+    # reducing the achievable cruise speed.
+    max_accel: [0.30, 0.30, 0.50]
+    max_decel: [-0.30, -0.30, -0.50]
+    odom_topic: /odom_fused
+    odom_duration: 0.1
+    # Keep MPPI's small holonomic correction components intact. The chassis
+    # feasibility critic and drive controller own the physical wheel deadband.
+    deadband_velocity: [0.00, 0.00, 0.00]
+    velocity_timeout: 0.5

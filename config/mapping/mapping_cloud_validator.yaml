@@ -1,0 +1,20 @@
+rtabmap_mapping_cloud_validator:
+  ros__parameters:
+    input_topic: /rtabmap/scan_cloud_filtered
+    output_topic: /rtabmap/scan_cloud
+    target_frame: odom
+    fallback_input_frame: base_link
+    history_size: 5
+    min_hits: 2
+    # 20 cm: sparse returns re-hit the same voxel across frames (10 cm dropped about
+    # half of the 2-4 m returns, mostly floor).
+    voxel_size: 0.20
+    # Noise checks only within 6 m of the LiDAR (at x=0.30, z=0.12 in base_link);
+    # farther returns pass unchanged. Same limit as radius_cloud_filter.yaml.
+    filter_max_range: 6.0
+    range_origin_x: 0.30
+    range_origin_y: 0.0
+    range_origin_z: 0.12
+    transform_timeout: 0.05
+    clear_on_transform_failure: true
+    qos_depth: 2

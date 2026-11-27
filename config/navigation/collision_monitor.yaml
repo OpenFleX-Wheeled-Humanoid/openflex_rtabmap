@@ -1,0 +1,62 @@
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_link
+    odom_frame_id: odom
+    # The safety cloud preserves its acquisition timestamp.  Leave enough
+    # time for deskewing and the corresponding odom transform to arrive.
+    transform_tolerance: 0.8
+    # Both manually and autonomously commanded velocities are independently
+    # smoothed before arbitration, then share this final safety input.
+    cmd_vel_in_topic: /rtabmap/cmd_vel_selected
+    cmd_vel_out_topic: /rtabmap/cmd_vel_final
+    # Collision Monitor consumes the live cloud. Saved-map obstacles are
+    # checked by navigation_costmap_guard against /local_costmap/costmap_raw,
+    # whose layered costmap includes StaticLayer(/map).
+    # C++ camera replacement serializes the newest 200k-point depth frame. A
+    # short CPU burst can be just over one second; do not treat that bounded
+    # processing gap as a sensor failure while the fused state is still fresh.
+    source_timeout: 2.0
+    base_shift_correction: false
+    # Keep publishing zero through a bounded Nav2 recovery. The downstream
+    # final guard still independently times out and publishes zero.
+    stop_pub_timeout: 30.0
+    polygons: [PolygonSlow, FootprintApproach]
+    PolygonSlow:
+      type: polygon
+      action_type: slowdown
+      # Replaced at launch by robot_footprint.yaml `slowdown`: the collision outline
+      # grown 4 cm along its shape. The former 10 cm band
+      # held the robot at 30 % speed through the whole 7-10 cm-clearance
+      # corridor and switched on and off at its edges (2026-11-02 sessions).
+      # FootprintApproach still slows smoothly by time to collision.
+      points: [0.44, 0.40, 0.44, -0.40, -0.44, -0.40, -0.44, 0.40]
+      slowdown_ratio: 0.5
+      max_points: 30
+      visualize: true
+      polygon_pub_topic: /rtabmap/collision_monitor/slowdown
+      enabled: true
+    FootprintApproach:
+      type: polygon
+      action_type: approach
+      footprint_topic: /rtabmap/footprint
+      # These are FootprintApproach parameters in Nav2 Humble. Keeping them
+      # at the node level silently selected the plugin defaults of 3 points
+      # and 2.0 seconds, producing repeated single-cycle braking pulses.
+      time_before_collision: 1.5
+      simulation_time_step: 0.1
+      # A real obstacle produces a dense Livox cluster. Ignore sparse returns
+      # that flicker into the footprint for one cloud frame.
+      max_points: 30
+      visualize: true
+      polygon_pub_topic: /rtabmap/collision_monitor/footprint
+      enabled: true
+    observation_sources: [lidar]
+    lidar:
+      type: pointcloud
+      topic: /rtabmap/livox_safety
+      # base_link is about 0.17 m above the floor; retain a 15 cm stool while
+      # rejecting the remaining floor returns and their vertical noise.
+      # Height already filtered in base_link by the shared confirmation node.
+      min_height: -1000000.0
+      max_height: 1000000.0
+      enabled: true  # 导航时启用碰撞检测

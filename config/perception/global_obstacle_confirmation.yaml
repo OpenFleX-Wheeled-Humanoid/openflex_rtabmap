@@ -1,0 +1,89 @@
+rtabmap_global_obstacle_confirmation:
+  ros__parameters:
+    input_topic: /rtabmap/livox_safety
+    output_topic: /rtabmap/navigation_obstacle_cloud
+    local_output_topic: /rtabmap/livox_local_confirmed
+    publish_legacy_local_output: false
+    target_frame: odom
+    transform_timeout: 0.15
+    use_latest_transform: false
+    # Apply the height band once in the robot frame; consumers trust this cloud.
+    height_frame: base_link
+    min_height: -0.10
+    max_height: 2.50
+    # Both measured from the LiDAR (range_origin below). The old 0.35 m was measured
+    # from base_link, 0.30 m behind the LiDAR, and removed nothing in today's runs
+    # (the preprocessor's chassis wedge already does); 0.35 m from the LiDAR would
+    # hide objects up to 24 cm past the bumper. 0.05 m matches the preprocessor.
+    min_range: 0.05
+    max_range: 10.0
+    voxel_size: 0.10
+    # Apply the same Livox point-status filtering again for replayed clouds.
+    use_tag_filter: true
+    # Every return, at every range and whatever its reflectivity, needs neighbours
+    # within clip(5 % of its range from the LiDAR, 3 cm, 40 cm): 4 within 0.5 m,
+    # 3 to 4 m, 2 to 6 m, 1 beyond. It runs after the ghost filter, whose survivors
+    # are sparse. Fitted on labelled replay data: ghosts left by the ghost filter
+    # 96.6 % removed; box face 3.7 %, black suitcase 2.3 % of points (edges, the
+    # objects stay); steady objects 1-6 m 0.4-0.9 %; flicker 1-2/2-4/4-6 m 1.4/20.4/
+    # 14.4 % (the old 10 cm voxel check: 0.4/3.8/8.3 %, nothing within 1 m). The old
+    # rule skipped 1 m around the LiDAR because a black suitcase there sat in a
+    # single 10 cm voxel; with 3 cm radii its points have 5+ neighbours each.
+    support_radius_min: 0.03
+    support_radius_ratio: 0.05
+    support_radius_max: 0.40
+    support_step_ranges: [0.5, 4.0, 6.0]
+    support_step_neighbors: [4, 3, 2, 1]
+    # Only scopes the near confirmation rule (near_confirmation_frames), unused here.
+    near_support_range: 1.0
+    # Reject near-field radial streaks caused by mixed/multipath returns.
+    # This affects only dynamic candidate clouds, not Collision Monitor.
+    radial_filter_max_range: 2.0
+    radial_filter_angular_bin: 0.02
+    radial_filter_range_tolerance: 0.12
+    # A dark surface within ~0.5 m of the LiDAR makes it report extra returns between
+    # itself and that surface, inside the chassis outline (black box, sessions
+    # 20261112_132803 / 145036: robot "touching", manual reverse refused). Drop a return
+    # closer than 0.5 m when 2+ returns inside its cone are at least its gap farther
+    # but within 0.7 m. Graded from labelled replay data: 20 deg / 2 cm up to 0.15 m
+    # (scatter ~0.12 m away sits 10-15 deg beside the box), linear to 8 deg / 5 cm at
+    # 0.25 m and beyond (a suitcase's own returns sit 1-3 deg and 2 cm apart there;
+    # ending at 0.35 m removed 30 % of a real box face 0.27-0.33 m away).
+    # Ghosts removed: tail 98.3 %, scatter 100 %, side tail 100 %; box face 7.1 %,
+    # side face 4.0 %, black suitcase of 20261111_164553 0 %.
+    ghost_filter_max_range: 0.5
+    ghost_filter_surface_range: 0.7
+    ghost_filter_near_range: 0.15
+    ghost_filter_far_range: 0.25
+    ghost_filter_near_cone_deg: 20.0
+    ghost_filter_cone_deg: 8.0
+    ghost_filter_near_min_gap: 0.02
+    ghost_filter_min_gap: 0.05
+    ghost_filter_min_support: 2
+    # Noise checks only within 6 m of the LiDAR (at x=0.30, z=0.12 in base_link);
+    # farther returns pass unchanged. Same limit as radius_cloud_filter.yaml.
+    filter_max_range: 6.0
+    range_origin_x: 0.30
+    range_origin_y: 0.0
+    range_origin_z: 0.12
+    # Match nearby voxels across scans to tolerate pose jitter at voxel edges.
+    confirmation_match_radius: 0.15
+    confirmation_frames: 2
+    # One confirmed snapshot feeds both costmaps and the navigation safety
+    # input. There is no separate local confirmation history.
+    local_confirmation_frames: 2
+    # Ignore a live return within this distance of a saved static obstacle.
+    # The raw safety cloud remains independent for emergency braking.
+    static_obstacle_exclusion_radius: 0.10
+    maximum_gap_frames: 5  # Increased from 3 to tolerate more transient gaps
+    history_frames: 12
+    max_input_age: 0.45
+    max_confirmation_gap: 1.5  # Increased from 1.0 to reduce flickering noise
+    # The local dynamic layer is rebuilt from the newest confirmed cloud, so
+    # it has no persistent marks to clear. Leave the legacy full-map clear
+    # fallback disabled to avoid visual and planning discontinuities.
+    enable_stale_local_clearer: false
+    stale_clear_confirmation_seconds: 0.50
+    stale_clear_cooldown_seconds: 2.0
+    stale_clear_min_cells: 12
+    stale_clear_match_radius: 0.20
