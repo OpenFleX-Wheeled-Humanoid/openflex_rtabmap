@@ -1,50 +1,54 @@
-# 配置文件索引
+# Configuration Reference
 
-各配置按功能分目录。设备选择默认直接读取部署中心的 `~/.openflex/cameras_config.yaml`（`cameras.base.serial_no`）和 `~/.openflex/lidar_config.yaml`（`host_network.ip`、`lidars.mid360.device_ip`）。无需在本目录再次填写；修改后重启相应 launch 生效。`~` 由当前用户主目录解析。
+English | [简体中文](README_ZH.md)
 
-Livox 驱动要求 JSON；启动时用用户 YAML 中的主机/雷达 IP 和驱动协议端口生成 `${ROS_HOME:-~/.ros}/openflex_rtabmap/` 下的运行时 JSON，不向 `.openflex` 写入附加文件。两个用户 YAML 不能直接作为 ROS 节点的参数文件，需要本包的字段转换。包内旧 `sensors/sensor_inventory.yaml` 和 `sensors/MID360_config.json` 已移除，设备 SN/IP 不再保留第二份部署配置。
+The launch files read sensor settings from the Deployment Center by default. The base camera serial number comes from `cameras.base.serial_no` in `~/.openflex/cameras_config.yaml`. The host and MID-360 addresses come from `host_network.ip` and `lidars.mid360.device_ip` in `~/.openflex/lidar_config.yaml`. Restart the relevant launch after editing these settings. `~` refers to the current user's home directory.
 
-这里的“直接读取”指相机/雷达设备身份与网络配置。相机分辨率、帧率、TF 外参、底盘尺寸、CAN 通道、定位及 Nav2 算法参数仍由各自 launch 和以下配置管理。
+The Livox driver uses JSON. At launch, the package combines the configured IP addresses with the driver's protocol ports and writes the resulting JSON to `$ROS_HOME/openflex_rtabmap/`, or `~/.ros/openflex_rtabmap/` when `ROS_HOME` is unset. The deployment YAML files provide input to this conversion. Camera resolution and frame rate, TF extrinsics, chassis dimensions, CAN channels, and localization and Nav2 parameters are managed by the launch files and the configuration below.
 
-## `mapping/`：建图
+## `mapping/`
 
-| 文件 | 功能 |
-|---|---|
-| `rtabmap_mapping.yaml` | RTAB-Map 建图参数，包括视觉/激光配准、记忆和占据栅格设置 |
-| `mapping_cloud_validator.yaml` | 建图点云的时序确认与输入质量门控，过滤不稳定的障碍候选 |
+| File | Purpose |
+| --- | --- |
+| `rtabmap_mapping.yaml` | RTAB-Map mapping parameters for visual and LiDAR registration, memory, and the occupancy grid. |
+| `mapping_cloud_validator.yaml` | Applies temporal confirmation and input quality checks to the mapping point cloud to filter unstable obstacle candidates. |
 
-## `localization/`：定位与融合里程计
+## `localization/`
 
-| 文件 | 功能 |
-|---|---|
-| `rtabmap_localization.yaml` | D435 RGB-D 加 Livox 的定位配置，使用视觉地点识别生成候选并由 ICP 验证 |
-| `rtabmap_localization_lidar.yaml` | 纯 Livox/ICP 定位配置，不依赖相机输入 |
-| `ekf_navigation.yaml` | robot_localization 的轮速/IMU EKF 参数，发布融合里程计 |
+| File | Purpose |
+| --- | --- |
+| `rtabmap_localization.yaml` | Uses RGB-D place recognition to find candidates and Livox ICP to verify them. |
+| `rtabmap_localization_lidar.yaml` | Uses Livox and ICP for localization without a camera. |
+| `ekf_navigation.yaml` | Configures the `robot_localization` EKF to fuse wheel odometry and IMU measurements. |
 
-## `navigation/`：Nav2 控制与命令安全
+## `navigation/`
 
-| 文件 | 功能 |
-|---|---|
-| `nav2_mppi.yaml` | Nav2 全局/局部代价地图、SE(2) planner 和 MPPI 控制器的主参数 |
-| `nav2_heading_forward.yaml` | `heading_forward` 模式覆盖层；默认 `omni` 模式不加载 |
-| `velocity_smoother.yaml` | 导航速度平滑及加减速度限制 |
-| `manual_velocity_smoother.yaml` | 手动 `/cmd_vel` 的独立速度平滑参数 |
-| `collision_monitor.yaml` | Collision Monitor 的点云输入、停止区和减速区设置 |
-| `navigate_to_pose_replan_on_invalid.xml` | Nav2 行为树；路径失效时触发重新规划 |
+| File | Purpose |
+| --- | --- |
+| `nav2_mppi.yaml` | Main Nav2 settings for the global and local costmaps, SE(2) planner, and MPPI controller. |
+| `nav2_heading_forward.yaml` | Overrides the main Nav2 configuration in `heading_forward` mode. |
+| `velocity_smoother.yaml` | Smooths navigation velocity commands and sets acceleration and deceleration limits. |
+| `manual_velocity_smoother.yaml` | Sets separate smoothing parameters for manual `/cmd_vel` commands. |
+| `collision_monitor.yaml` | Defines point cloud inputs and stop and slowdown zones for Collision Monitor. |
+| `navigate_to_pose_replan_on_invalid.xml` | Nav2 behavior tree for a single goal, including replanning when the current path becomes invalid. |
+| `navigate_through_poses.xml` | Nav2 behavior tree for navigating through multiple goals in RViz's **Through Poses** mode. |
 
-## `perception/`：Livox 点云与障碍物处理
+## `perception/`
 
-| 文件 | 功能 |
-|---|---|
-| `self_cloud_filter.yaml` | 建图点云的车体开口楔形自过滤范围 |
-| `cloud_quality_filter.yaml` | Livox 点云质量过滤参数 |
-| `radius_cloud_filter.yaml` | 半径邻域/反射噪声过滤参数 |
-| `safety_cloud_filter.yaml` | 导航安全点云的高度和范围过滤参数 |
-| `global_obstacle_confirmation.yaml` | 跨帧确认全局障碍物并生成代价地图输入 |
+| File | Purpose |
+| --- | --- |
+| `self_cloud_filter.yaml` | Defines the chassis-shaped exclusion wedge for the mapping point cloud. |
+| `cloud_quality_filter.yaml` | Sets Livox point cloud quality filters. |
+| `radius_cloud_filter.yaml` | Sets the radius-neighbor filter and the maximum range for reflection noise filtering. |
+| `safety_cloud_filter.yaml` | Sets height and distance limits for the navigation safety point cloud. |
+| `global_obstacle_confirmation.yaml` | Confirms obstacles across frames and provides data to the global costmap. |
 
-## `robot/`：底盘外形
+## `robot/`
 
-| 文件 | 功能 |
-|---|---|
-| `robot_footprint.yaml` | 车体真实外形、碰撞外形和 Collision Monitor 减速区；Nav2 两张 costmap 使用其中的 `collision` 轮廓 |
+| File | Purpose |
+| --- | --- |
+| `robot_footprint.yaml` | Defines the chassis outline, collision footprint, and Collision Monitor slowdown zone. Both Nav2 costmaps use the `collision` outline. |
 
+After changing `collision`, copy the same outline into the global and local costmaps' `footprint` fields in [`nav2_mppi.yaml`](navigation/nav2_mppi.yaml). The navigation launch checks that all three outlines match.
+
+The [footprint generator](../tools/fit_robot_footprint.py) derives the outlines from the `swerve_description` model. With ROS 2 and the workspace environment sourced, run `python3 tools/fit_robot_footprint.py` from the package root to preview the result. Add `--write` to update `robot_footprint.yaml`.

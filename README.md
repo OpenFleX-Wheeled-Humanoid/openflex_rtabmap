@@ -63,6 +63,8 @@ ros2 launch openflex_rtabmap tools.launch.py \
 
 The occupancy grid is saved as `$MAPS_ROOT/$MAP_ID/export/$MAP_ID.yaml` and its matching PGM image. To use the built-in no-go brush and eraser, open the same map in the Control Center and follow **Edit and Export the Map** above. For manual editing, keep a separate copy of the PGM and its YAML, set the copied YAML's `image` field to the edited PGM, and preserve the image dimensions, resolution, and origin. Pass the edited YAML to navigation using `map_yaml:=/absolute/path/to/edited.yaml`.
 
+Keep the RTAB-Map database at `$MAPS_ROOT/$MAP_ID/$MAP_ID.db` with the edited map. `map_yaml` selects the occupancy grid, and RTAB-Map still reads the database for relocalization.
+
 ### Start Navigation
 
 ```bash
