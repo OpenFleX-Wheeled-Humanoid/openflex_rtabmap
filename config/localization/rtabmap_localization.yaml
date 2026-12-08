@@ -56,9 +56,9 @@ rtabmap:
     # distance, 70 % outliers, 20 % overlap). The 0.05 m voxel with the default
     # 0.1 m correspondence distance jumped 20-50 cm between matches in an open
     # space (navigation_session_20261109_184822).
-    Icp/CorrespondenceRatio: '0.2'
+    Icp/CorrespondenceRatio: '0.3'
     Icp/VoxelSize: '0.1'
-    Icp/MaxCorrespondenceDistance: '1.0'
+    Icp/MaxCorrespondenceDistance: '0.75'
     Icp/Strategy: '1'
     Icp/OutlierRatio: '0.7'
     Icp/Iterations: '10'
@@ -68,7 +68,7 @@ rtabmap:
     # Match the mapping-time validation envelope. A global visual candidate
     # may have a modest yaw/position error; ICP is still required to meet the
     # correspondence-ratio check before RTAB-Map accepts it.
-    Icp/MaxTranslation: '1.5'
+    Icp/MaxTranslation: '1.0'
     Icp/MaxRotation: '0.78'
     Icp/PointToPlane: 'true'
     Grid/FromDepth: 'false'

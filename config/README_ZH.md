@@ -13,6 +13,7 @@ Livox 驱动要求 JSON；启动时用用户 YAML 中的主机/雷达 IP 和驱�
 | 文件 | 功能 |
 |---|---|
 | `rtabmap_mapping.yaml` | RTAB-Map 建图参数，包括视觉/激光配准、记忆和占据栅格设置 |
+| `rtabmap_mapping_lidar.yaml` | 纯雷达建图（`sensor_mode:=lidar`）：纯 ICP 配准、关闭视觉特征，其余参数与 `rtabmap_mapping.yaml` 相同 |
 | `mapping_cloud_validator.yaml` | 建图点云的时序确认与输入质量门控，过滤不稳定的障碍候选 |
 
 ## `localization/`：定位与融合里程计
@@ -55,3 +56,16 @@ Livox 驱动要求 JSON；启动时用用户 YAML 中的主机/雷达 IP 和驱�
 
 [底盘轮廓生成脚本](../tools/fit_robot_footprint.py)可从 `swerve_description` 的模型生成轮廓。在已加载 ROS 2 和工作空间环境的终端，从本包根目录运行 `python3 tools/fit_robot_footprint.py` 查看结果。加 `--write` 才会写入 `robot_footprint.yaml`。
 
+
+## 联系我们
+
+成都长数机器人有限公司
+
+| 联系方式 | 信息 |
+| --- | --- |
+| 邮箱 | openarmrobot@gmail.com |
+| 电话 / 微信 | +86-17746530375 |
+| 官网 | [openarmx.com](https://openarmx.com/) |
+| 文档 | [docs.openarmx.com](http://docs.openarmx.com/) |
+| 地址 | 天津市西青区・稻潮机器人体验基地（明日之城）・天津市人形机器人中心 |
+| 联系人 | 王先生 |

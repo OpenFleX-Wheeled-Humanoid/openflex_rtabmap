@@ -9,6 +9,7 @@ from collections import deque
 from pathlib import Path
 
 import numpy as np
+import yaml
 from openflex_rtabmap.nav_core.geometry import polygon_samples, rectangle_samples, motion_step
 
 
@@ -1673,14 +1674,74 @@ def map_paths(maps_root, map_id):
         'navigation': str(navigation),
         'keepout_yaml': str(navigation / 'keepout.yaml'),
         'speed_limit_yaml': str(navigation / 'speed_limit.yaml'),
+        'map_info': str(root / 'map_info.yaml'),
     }
 
 
-def export_commands(paths):
+# Sensors a map was built with. camera maps hold D435i RGB-D images and visual
+# words next to the Livox scans; lidar maps hold Livox scans only, so they
+# support only LiDAR localization and navigation.
+MAP_SENSOR_MODES = ('camera', 'lidar')
+
+
+def normalize_sensor_mode(mode):
+    mode = str(mode).strip().lower()
+    if mode not in MAP_SENSOR_MODES:
+        raise ValueError('sensor_mode must be one of %s, not %r' % (', '.join(MAP_SENSOR_MODES), mode))
+    return mode
+
+
+def read_map_sensor_mode(paths):
+    """Sensor mode recorded in map_info.yaml; maps without one predate it and used the camera."""
+    try:
+        text = Path(paths['map_info']).read_text(encoding='utf-8')
+    except FileNotFoundError:
+        return 'camera'
+    data = yaml.safe_load(text) or {}
+    if not isinstance(data, dict) or 'sensor_mode' not in data:
+        raise ValueError('%s has no sensor_mode' % paths['map_info'])
+    return normalize_sensor_mode(data['sensor_mode'])
+
+
+def write_map_sensor_mode(paths, mode):
+    mode = normalize_sensor_mode(mode)
+    Path(paths['map_info']).parent.mkdir(parents=True, exist_ok=True)
+    Path(paths['map_info']).write_text('sensor_mode: %s\n' % mode, encoding='utf-8')
+
+
+def check_mapping_sensor_mode(paths, mode):
+    """Refuse to extend an existing database with a different sensor mode."""
+    mode = normalize_sensor_mode(mode)
+    if not os.path.isfile(paths['database']):
+        return mode
+    recorded = read_map_sensor_mode(paths)
+    if recorded != mode:
+        raise RuntimeError(
+            'Map %s was built with sensor_mode=%s; continuing it with sensor_mode=%s would mix '
+            'nodes with and without camera data in one database. Use sensor_mode:=%s, or a new map_id.' %
+            (paths['database'], recorded, mode, recorded))
+    return mode
+
+
+def navigation_sensor_mode(requested, map_mode):
+    """(mode, note): a lidar map has no visual data, so it always runs in lidar mode."""
+    requested = normalize_sensor_mode(requested)
+    map_mode = normalize_sensor_mode(map_mode)
+    if map_mode == 'lidar' and requested != 'lidar':
+        return 'lidar', ('map was built with sensor_mode=lidar (no camera data); '
+                         'using sensor_mode=lidar instead of %s' % requested)
+    return requested, ''
+
+
+def export_commands(paths, sensor_mode='camera'):
     database = paths['database']
     export_dir = paths['export']
+    camera = normalize_sensor_mode(sensor_mode) == 'camera'
     # rtabmap-export uses the database as its positional final argument.
-    return [
+    # The first command is always the Nav2 grid (callers rely on that). The
+    # RGB-D cloud and the mesh are built from depth images, which a lidar map
+    # does not have.
+    commands = [
         ['rtabmap-export', '--map', '--opt', '2', '--output_dir', export_dir,
          '--output', Path(paths['pgm']).stem, database],
         ['rtabmap-export', '--cloud', '--scan', '--opt', '2', '--voxel', '0.05',
@@ -1692,3 +1753,7 @@ def export_commands(paths):
         ['rtabmap-export', '--mesh', '--opt', '2', '--voxel', '0.05',
          '--output_dir', export_dir, '--output', Path(paths['mesh']).stem, database],
     ]
+    if not camera:
+        commands = [command for command in commands
+                    if Path(paths['rgbd']).stem not in command and '--mesh' not in command]
+    return commands

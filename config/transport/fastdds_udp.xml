@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+    <profiles>
+        <participant profile_name="openflex_socket_buffers" is_default_profile="true">
+            <rtps>
+                <sendSocketBufferSize>212992</sendSocketBufferSize>
+                <listenSocketBufferSize>212992</listenSocketBufferSize>
+            </rtps>
+        </participant>
+    </profiles>
+</dds>

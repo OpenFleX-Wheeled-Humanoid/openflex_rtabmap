@@ -6,7 +6,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 
-from openflex_rtabmap.policy import default_maps_root, export_commands, map_paths
+from openflex_rtabmap.policy import default_maps_root, export_commands, map_paths, read_map_sensor_mode
 
 
 def setup(context):
@@ -21,7 +21,8 @@ def setup(context):
     if tool == 'export':
         os.makedirs(paths['export'], exist_ok=True)
         return [LogInfo(msg='Database must not be open by a mapping session during export.')] + [
-            ExecuteProcess(cmd=command, output='screen') for command in export_commands(paths)
+            ExecuteProcess(cmd=command, output='screen')
+            for command in export_commands(paths, read_map_sensor_mode(paths))
         ]
     if tool == 'reprocess':
         return [ExecuteProcess(cmd=['rtabmap-detectMoreLoopClosures', database], output='screen')]

@@ -1,0 +1,55 @@
+# LiDAR-only mapping profile (sensor_mode:=lidar). The camera is not started
+# and RTAB-Map stores Livox scans only, as in RTAB-Map's official lidar3d
+# example. Everything except the visual settings matches rtabmap_mapping.yaml
+# so both profiles produce the same 2D grid. A map built with this profile has
+# no visual words: it can only be used with sensor_mode:=lidar navigation, and
+# localization needs a start near the map origin or an approximate initial pose.
+rtabmap:
+  ros__parameters:
+    Mem/IncrementalMemory: 'true'
+    Mem/InitWMWithAllNodes: 'false'
+    Mem/BinDataKept: 'true'
+    RGBD/LinearUpdate: '0.10'  # Increased from 0.05 to reduce frequent updates and noise accumulation
+    RGBD/AngularUpdate: '0.05'  # Increased from 0.03 to reduce noise accumulation
+    RGBD/OptimizeFromGraphEnd: 'false'
+    RGBD/ProximityBySpace: 'true'
+    RGBD/ProximityPathMaxNeighbors: '2'
+    # Search proximity links by space over the whole graph, as in RTAB-Map's
+    # lidar3d example, so a robot that drifted can still reconnect.
+    RGBD/ProximityMaxGraphDepth: '0'
+    # No images: disable visual feature extraction. Loop closures come only
+    # from the space-based proximity search above.
+    Kp/MaxFeatures: '-1'
+    # Loop-closure ICP as in RTAB-Map's lidar3d example (0.1 m voxel). In a large
+    # open space only part of a scan overlaps the map: 0.35 overlap and 0.8 m
+    # maximum correction rejected every reconnection after the robot drifted.
+    Icp/CorrespondenceRatio: '0.2'
+    Icp/VoxelSize: '0.1'
+    Icp/MaxTranslation: '3'
+    Icp/MaxCorrespondenceDistance: '1.0'
+    Icp/Strategy: '1'
+    Icp/OutlierRatio: '0.7'
+    Icp/Iterations: '10'
+    Icp/Epsilon: '0.001'
+    Icp/PointToPlaneK: '20'
+    Icp/PointToPlaneRadius: '0'
+    Icp/PointToPlane: 'true'
+    Grid/FromDepth: 'false'
+    # MID-360 publishes a laser cloud. Keep RTAB-Map on the scan path instead
+    # of the depth-image path.
+    Grid/Sensor: '0'
+    Grid/3D: 'false'
+    Grid/CellSize: '0.05'
+    Grid/RangeMax: '12.0'
+    Grid/FootprintLength: '0.48'
+    Grid/FootprintWidth: '0.51'
+    Grid/FootprintHeight: '1.28'
+    # base_link is 0.17 m above the floor. A 15 cm stool therefore has a top
+    # near z=-0.02 in this frame, while the floor is near z=-0.17. The normal
+    # segmenter labels a flat stool top as ground, so use height segmentation.
+    Grid/NormalsSegmentation: 'false'
+    Grid/MaxGroundHeight: '-0.10'
+    Grid/MaxObstacleHeight: '1.5'
+    # Use RTAB-Map's native ICP, with no visual feature registration.
+    Reg/Strategy: '1'
+    Reg/Force3DoF: 'true'

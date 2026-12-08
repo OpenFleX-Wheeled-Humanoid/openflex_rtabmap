@@ -7,7 +7,7 @@ from openflex_rtabmap.sensor_inventory import sensor_launch_arguments
 from launch import LaunchDescription
 from launch.conditions import IfCondition
 from launch.actions import (
-    DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, SetEnvironmentVariable,
+    DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler,
     Shutdown,
 )
 from launch.event_handlers import OnProcessExit
@@ -15,9 +15,10 @@ from launch_ros.actions import Node
 
 from openflex_rtabmap.map_annotations import driving_map_yaml
 from openflex_rtabmap.map_holes import navigation_map_yaml
-from openflex_rtabmap.policy import default_maps_root
+from openflex_rtabmap.policy import default_maps_root, navigation_sensor_mode, read_map_sensor_mode
 from openflex_rtabmap.stack import (
-    hardware_actions, resolve_map, rtabmap_actions, safety_actions,
+    dds_transport_actions,
+    hardware_actions, local_odometry_actions, resolve_map, rtabmap_actions, safety_actions,
     initial_alignment_parameters, motion_mode_parameter_files, omni_fallback_parameters,
     sensor_mode_overrides,
     swerve_critic_parameters,
@@ -30,6 +31,13 @@ def setup(context):
     # sensor_mode:=lidar runs without the camera; applied before any action
     # reads start_camera / use_rgbd_localization.
     sensor_mode = arguments['sensor_mode'].strip().lower()
+    try:
+        sensor_mode, note = navigation_sensor_mode(sensor_mode, read_map_sensor_mode(paths))
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from None
+    if note:
+        print('[navigation] WARNING: %s' % note)
+    arguments['sensor_mode'] = sensor_mode
     arguments.update(sensor_mode_overrides(sensor_mode))
     print('[navigation] sensor_mode=%s start_camera=%s use_rgbd_localization=%s' % (
         sensor_mode, arguments['start_camera'], arguments['use_rgbd_localization']))
@@ -48,7 +56,6 @@ def setup(context):
         package_share, 'config', 'navigation', 'navigate_to_pose_replan_on_invalid.xml')
     nav_through_poses_tree = os.path.join(
         package_share, 'config', 'navigation', 'navigate_through_poses.xml')
-    ekf_params = os.path.join(package_share, 'config', 'localization', 'ekf_navigation.yaml')
     use_amcl = IfCondition(context.launch_configurations['use_amcl_localization'])
     no_amcl = IfCondition('false' if context.launch_configurations['use_amcl_localization'].lower() == 'true' else 'true')
     # Navigation rejects unknown cells; isolated unobserved cells on open floor
@@ -173,15 +180,6 @@ def setup(context):
             }],
         ),
     ]
-    local_ekf = Node(
-        package='robot_localization', executable='ekf_node',
-        name='wheel_imu_ekf', output='screen', parameters=[ekf_params],
-        remappings=[('odometry/filtered', '/odom_fused')],
-    )
-    navigation_sensor_covariance = Node(
-        package='openflex_rtabmap', executable='navigation_sensor_covariance',
-        name='navigation_sensor_covariance', output='screen',
-    )
     rviz = Node(
         package='rviz2', executable='rviz2', name='rtabmap_rviz', output='screen',
         arguments=['-d', os.path.join(package_share, 'rviz', 'navigation.rviz')],
@@ -191,7 +189,7 @@ def setup(context):
         condition=IfCondition(arguments.get('exit_with_rviz', 'false')))
     return (hardware_actions(
                 livox_publish_freq=context.launch_configurations['livox_publish_freq']) +
-            [navigation_sensor_covariance, local_ekf] +
+            local_odometry_actions(context) +
             rtabmap_actions(context, 'localization') +
             safety_actions(
                 enable_static_costmap_guard=True,
@@ -222,7 +220,7 @@ def setup(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        SetEnvironmentVariable('FASTDDS_BUILTIN_TRANSPORTS', 'UDPv4'),
+        *dds_transport_actions(),
         *sensor_launch_arguments(),
         DeclareLaunchArgument('maps_root', default_value=default_maps_root()),
         DeclareLaunchArgument('map_id', default_value='customer_map'),
@@ -247,6 +245,9 @@ def generate_launch_description():
             'livox_tag_filter_enabled', default_value='true',
             description='Reject low-confidence/reserved Livox tags before publishing mapping and safety clouds.'),
         DeclareLaunchArgument(
+            'use_lidar_odometry', default_value='true',
+            description='Fuse LiDAR ICP odometry into /odom_fused; false = wheel + IMU only.'),
+        DeclareLaunchArgument(
             'use_amcl_localization', default_value='false',
             description='Optional Nav2 AMCL fallback. Disabled by default so RTAB-Map owns map->odom.'),
         DeclareLaunchArgument(
@@ -264,7 +265,8 @@ def generate_launch_description():
             description='camera: 相机模式, current behavior (D435i RGB-D features + Livox ICP '
                         'for relocalization). lidar: 雷达模式, Livox only; the camera is not '
                         'started and RTAB-Map uses rtabmap_localization_lidar.yaml. Overrides '
-                        'start_camera and use_rgbd_localization when lidar.'),
+                        'start_camera and use_rgbd_localization when lidar. A map built with '
+                        'sensor_mode:=lidar always runs in lidar mode.'),
         DeclareLaunchArgument(
             'motion_mode', default_value='omni',
             description='omni: 全向模式, heading is free and the route may slide sideways inside the '

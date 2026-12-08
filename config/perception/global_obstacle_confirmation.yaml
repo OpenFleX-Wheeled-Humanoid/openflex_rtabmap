@@ -10,7 +10,7 @@ rtabmap_global_obstacle_confirmation:
     # Apply the height band once in the robot frame; consumers trust this cloud.
     height_frame: base_link
     min_height: -0.10
-    max_height: 2.50
+    max_height: 1.50
     # Both measured from the LiDAR (range_origin below). The old 0.35 m was measured
     # from base_link, 0.30 m behind the LiDAR, and removed nothing in today's runs
     # (the preprocessor's chassis wedge already does); 0.35 m from the LiDAR would

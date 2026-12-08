@@ -17,20 +17,23 @@ Enable the robot's CAN interfaces. Stop any running robot control, teleoperation
 ### Create a Map
 
 1. Open **Navigation**, click **+** to create a map folder, and select it.
-2. Click **Map**. In RViz, use **Swerve Base Control** to drive slowly through the area you want to map.
-3. When finished, click **Stop** in the Control Center and wait for the map preview.
+2. Click **Map**, choose a mapping mode in the dialog, then click **Start Mapping**:
+   - **Camera Mode** uses the camera and LiDAR. The map supports both navigation modes.
+   - **LiDAR Mode** uses only the LiDAR and does not start the camera. A LiDAR map can only be navigated in **LiDAR Mode**, and the robot must start near where mapping began, or you must set its pose with **2D Pose Estimate** in RViz.
+3. In RViz, use **Swerve Base Control** to drive slowly through the area you want to map. In LiDAR mode, revisit areas you have already mapped so loops can close.
+4. When finished, click **Stop** in the Control Center. The map preview is generated and exported automatically, ready for navigation. An existing map can only be continued in the mode it was built with.
 
 ### Edit and Export the Map
 
 1. Select the map and click **Edit**. Hold the left mouse button and drag to mark no-go areas. Adjust the brush size as needed.
 2. Use **Eraser** to mark verified clear areas as traversable. Press **Ctrl+Z** to undo the last stroke. Hold the middle mouse button and drag to pan while editing.
-3. Click **Export** while still in edit mode. Export a new map even if you did not add annotations. Wait for the confirmation that the map is ready for navigation.
+3. Click **Export** while still in edit mode to save the annotations. A new map is already exported when mapping stops, so this step is only needed after editing.
 
 ### Navigate in RViz
 
-1. Select an exported map. Choose **Omnidirectional** to allow sideways movement or **Heading Forward** to keep the chassis facing along the route.
-2. Choose **Camera Mode** for camera and LiDAR relocalization or **LiDAR Mode** to run without the camera.
-3. Click **Start Navigation**. In RViz, check that the robot's position and heading match the map before sending a goal.
+1. Select an exported map and click **Start Navigation**. A dialog asks for the navigation modes; the last choices are preselected.
+2. Under **Motion**, choose **Omnidirectional** to allow sideways movement or **Heading Forward** to keep the chassis facing along the route. Under **Localization**, choose **Camera Mode** for camera and LiDAR relocalization or **LiDAR Mode** to run without the camera. A map built in LiDAR mode always navigates in **LiDAR Mode**.
+3. Click **Start Navigation** in the dialog. In RViz, check that the robot's position and heading match the map before sending a goal.
 4. For one destination, select **Single Goal** in the **Navigation** panel and use **Nav2 Goal** to set the destination and heading. For multiple destinations, select **Waypoints** or **Through Poses**, use **Nav2 Goal** to add targets in order, then click **Start Route**.
 5. Use **Pause** and **Resume** to pause or continue a task. **Cancel** ends the task and keeps its target for retry. **Reset** clears the targets and keeps localization and navigation running. To end the navigation session, click **Stop** in the Control Center.
 
@@ -49,6 +52,8 @@ MAP_ID=map_cli_01
 ros2 launch openflex_rtabmap mapping.launch.py \
   maps_root:="$MAPS_ROOT" map_id:="$MAP_ID"
 ```
+
+Add `sensor_mode:=lidar` to map with the LiDAR only, without starting the camera. The mode is recorded in `$MAPS_ROOT/$MAP_ID/map_info.yaml`. An existing map must be continued with the mode it was built with, and navigation and localization on a LiDAR map always run in LiDAR mode. Exporting a LiDAR map skips the RGB-D cloud and the mesh, which need camera depth images.
 
 Drive the robot with **Swerve Base Control** in RViz. When mapping is complete, press **Ctrl+C** in the launch terminal and wait for it to exit so RTAB-Map can close the database.
 

@@ -39,3 +39,34 @@ wheel_imu_ekf:
     imu0_differential: false
     imu0_relative: false
     imu0_remove_gravitational_acceleration: true
+    # LiDAR ICP odometry (icp_odometry, guessed from this filter's odom TF).
+    # navigation_sensor_covariance anchors its pose to this filter's odom
+    # frame and re-anchors after a gap or an ICP reset, so x, y and yaw are
+    # fused as an absolute pose (robot_localization's rule for the single
+    # pose source) without ever making /odom_fused jump.
+    # Fusing only ICP velocity was tried first and does not work: the wheel
+    # samples between two scans pull the velocity state straight back, and
+    # even an ICP variance of 1e-5 moved a 0.1 vs 0.3 m/s disagreement only
+    # to 0.15 m/s.
+    odom1: /rtabmap/odom_icp_navigation
+    odom1_config: [true, true, false,
+                   false, false, true,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false]
+    odom1_queue_size: 2
+    odom1_nodelay: true
+    odom1_differential: false
+    odom1_relative: false
+    # No Mahalanobis gate (odom1_twist_rejection_threshold) on purpose: with
+    # wheels at 35-50 Hz the filter's own velocity variance is tiny, so even
+    # a 3-sigma gate rejected every ICP sample that disagreed with the wheels,
+    # i.e. exactly the slip corrections ICP is here for. Gross ICP errors
+    # (reset, wild match: one scan step more than 5 cm / 5 deg away from
+    # the filtered step) are caught by navigation_sensor_covariance, which
+    # re-anchors instead of publishing them.
+    # ICP odometry is stamped at the Livox scan and arrives up to a few
+    # hundred ms after the wheel and IMU samples it overlaps. Re-run the
+    # filter from that time instead of applying an old pose as current.
+    smooth_lagged_data: true
+    history_length: 1.0

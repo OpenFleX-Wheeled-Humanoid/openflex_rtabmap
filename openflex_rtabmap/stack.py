@@ -8,13 +8,39 @@ import os
 import yaml
 
 from ament_index_python.packages import get_package_share_directory
-from launch.actions import IncludeLaunchDescription, TimerAction
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable, TimerAction
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import Node
 
-from .policy import map_paths
+from .policy import (
+    check_mapping_sensor_mode, map_paths, normalize_sensor_mode, read_map_sensor_mode,
+    write_map_sensor_mode,
+)
+
+# Official lidar3d icp_odometry values for a 0.1 m indoor voxel. Mapping and
+# the navigation local odometry share them so both register scans alike.
+LIDAR_ICP_ODOMETRY_PARAMETERS = {
+    'Icp/PointToPlane': 'true', 'Icp/Iterations': '10',
+    'Icp/VoxelSize': '0.1', 'Icp/Epsilon': '0.001',
+    'Icp/PointToPlaneK': '20', 'Icp/PointToPlaneRadius': '0',
+    'Icp/MaxTranslation': '3', 'Icp/MaxCorrespondenceDistance': '1.0',
+    'Icp/Strategy': '1', 'Icp/OutlierRatio': '0.7',
+    'Icp/CorrespondenceRatio': '0.01', 'Odom/ScanKeyFrameThr': '0.4',
+    'OdomF2M/ScanSubtractRadius': '0.1', 'OdomF2M/ScanMaxSize': '15000',
+    'OdomF2M/BundleAdjustment': 'false',
+}
+
+
+def dds_transport_actions():
+    profile = os.path.join(get_package_share_directory('openflex_rtabmap'),
+                           'config', 'transport', 'fastdds_udp.xml')
+    return [
+        SetEnvironmentVariable('FASTDDS_BUILTIN_TRANSPORTS', 'UDPv4'),
+        SetEnvironmentVariable('FASTRTPS_DEFAULT_PROFILES_FILE', EnvironmentVariable(
+            'FASTRTPS_DEFAULT_PROFILES_FILE', default_value=profile)),
+    ]
 
 
 def swerve_geometry():
@@ -71,6 +97,19 @@ def sensor_mode_overrides(mode):
     if mode == 'camera':
         return {}
     return {'start_camera': 'false', 'use_rgbd_localization': 'false'}
+
+
+def mapping_sensor_mode_overrides(mode):
+    """Launch configurations that a mapping sensor_mode forces.
+
+    lidar mapping starts no camera; RTAB-Map then subscribes to Livox only and
+    uses config/mapping/rtabmap_mapping_lidar.yaml (see rtabmap_actions).
+    """
+    try:
+        mode = normalize_sensor_mode(mode)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from None
+    return {} if mode == 'camera' else {'start_camera': 'false'}
 
 
 def _config_file(package_share, group, filename):
@@ -350,9 +389,18 @@ def native_livox_parameters(
 
 def rtabmap_actions(context, mode):
     paths = resolve_map(context)
+    mapping_sensor_mode = 'camera'
     if mode == 'mapping':
+        try:
+            mapping_sensor_mode = check_mapping_sensor_mode(
+                paths, LaunchConfiguration('sensor_mode', default='camera').perform(context))
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from None
         os.makedirs(paths['export'], exist_ok=True)
         os.makedirs(paths['navigation'], exist_ok=True)
+        # Recorded so localization/navigation/export know whether this map
+        # holds camera data.
+        write_map_sensor_mode(paths, mapping_sensor_mode)
     if mode == 'localization' and not os.path.isfile(paths['database']):
         raise RuntimeError(
             'RTAB-Map database does not exist: %s. Select a valid map_id or database_path.' %
@@ -386,12 +434,19 @@ def rtabmap_actions(context, mode):
     rtabmap_publish_tf = not localization
     # A missing RGB-D frame must not block LiDAR localization.  RGB-D remains
     # available as an explicit localization mode for visual place recognition.
-    use_rgbd = not localization or (
-        LaunchConfiguration('use_rgbd_localization').perform(context).lower() == 'true')
+    # A lidar map has no visual words, so it localizes with LiDAR only whatever
+    # was requested; lidar mapping likewise records Livox scans only.
+    if localization:
+        use_rgbd = (read_map_sensor_mode(paths) == 'camera' and
+                    LaunchConfiguration('use_rgbd_localization').perform(context).lower() == 'true')
+    else:
+        use_rgbd = mapping_sensor_mode == 'camera'
     # Keep the working Visual+ICP profile intact. Disabling camera input must
     # also select ICP registration instead of the visual registration stage.
     if localization and not use_rgbd:
         config = _config_file(package_share, 'localization', 'rtabmap_localization_lidar.yaml')
+    if not localization and not use_rgbd:
+        config = _config_file(package_share, 'mapping', 'rtabmap_mapping_lidar.yaml')
     reflection_noise_filter_enabled = (
         LaunchConfiguration(
             'reflection_noise_filter_enabled', default='false').perform(context).lower() == 'true')
@@ -450,15 +505,7 @@ def rtabmap_actions(context, mode):
                 # Livox/odom timestamps can trail the latest TF by a few
                 # hundred milliseconds on the live machine.
                 'wait_for_transform': 0.50, 'qos': 2, 'qos_imu': 2,
-                # Official lidar3d values for a 0.1 m indoor voxel.
-                'Icp/PointToPlane': 'true', 'Icp/Iterations': '10',
-                'Icp/VoxelSize': '0.1', 'Icp/Epsilon': '0.001',
-                'Icp/PointToPlaneK': '20', 'Icp/PointToPlaneRadius': '0',
-                'Icp/MaxTranslation': '3', 'Icp/MaxCorrespondenceDistance': '1.0',
-                'Icp/Strategy': '1', 'Icp/OutlierRatio': '0.7',
-                'Icp/CorrespondenceRatio': '0.01', 'Odom/ScanKeyFrameThr': '0.4',
-                'OdomF2M/ScanSubtractRadius': '0.1', 'OdomF2M/ScanMaxSize': '15000',
-                'OdomF2M/BundleAdjustment': 'false',
+                **LIDAR_ICP_ODOMETRY_PARAMETERS,
             }],
             remappings=[
                 ('scan', '/rtabmap/unused_scan'), ('scan_cloud', mapping_input_topic),
@@ -523,10 +570,10 @@ def rtabmap_actions(context, mode):
                 'input_topic': '/rtabmap/info',
                 'publish_frequency': 30.0,
                 'response_frequency': 3.0,
-                'max_linear_correction_speed': 0.10,
-                'max_angular_correction_speed': 0.1047197551,
-                'max_linear_correction_acceleration': 0.10,
-                'max_angular_correction_acceleration': 0.1047197551,
+                'max_linear_correction_speed': 0.35,
+                'max_angular_correction_speed': 0.4363323130,
+                'max_linear_correction_acceleration': 0.70,
+                'max_angular_correction_acceleration': 1.0471975512,
                 # Once RTAB-Map has confirmed a correction, converge in less
                 # than a second during navigation. The idle profile above is
                 # intentionally gentler for RViz inspection while stationary.
@@ -617,6 +664,74 @@ def rtabmap_actions(context, mode):
             ],
         ),
     ]
+
+
+def local_odometry_actions(context, enabled='true'):
+    """Local odometry for localization/navigation: wheel + IMU + LiDAR ICP.
+
+    The robot_localization pattern for a visual/LiDAR odometry next to wheels:
+    icp_odometry publishes no TF, wheel_imu_ekf stays the only odom->base_link
+    owner and fuses the ICP pose as a third input. ICP takes the EKF odom frame
+    as its motion guess (rtabmap's odom_guess_frame_id), so it refines the
+    wheel/IMU motion. navigation_sensor_covariance anchors the ICP pose to the
+    EKF odom frame and re-anchors after an ICP reset, so a reset never makes
+    /odom_fused jump. RTAB-Map still owns the global map->odom correction.
+    """
+    package_share = get_package_share_directory('openflex_rtabmap')
+    if str(enabled).lower() != 'true':
+        return []
+    use_lidar = LaunchConfiguration(
+        'use_lidar_odometry', default='true').perform(context).lower() == 'true'
+    # Same fallback as hardware_actions when a launch file does not set it.
+    livox_rate = float(LaunchConfiguration(
+        'livox_publish_freq', default='8.0').perform(context))
+    actions = [
+        Node(
+            package='openflex_rtabmap', executable='navigation_sensor_covariance',
+            name='navigation_sensor_covariance', output='screen',
+        ),
+        Node(
+            package='robot_localization', executable='ekf_node',
+            name='wheel_imu_ekf', output='screen',
+            parameters=[_config_file(package_share, 'localization', 'ekf_navigation.yaml')],
+            remappings=[('odometry/filtered', '/odom_fused')],
+        ),
+    ]
+    if use_lidar:
+        actions.append(Node(
+            package='rtabmap_odom', executable='icp_odometry', name='icp_odometry',
+            output='screen',
+            parameters=[{
+                'frame_id': 'base_link', 'odom_frame_id': 'odom_icp',
+                # The EKF owns odom->base_link; ICP only reports to it.
+                'publish_tf': False, 'guess_frame_id': 'odom',
+                # icp_odometry drops any frame that arrives faster than this,
+                # so it needs headroom over the scan rate: at exactly 10 Hz
+                # reception jitter discarded about half the scans in replay.
+                'subscribe_scan_cloud': True, 'expected_update_rate': livox_rate * 1.5,
+                'wait_imu_to_init': False,
+                # The navigation cloud is already deskewed in the odom frame.
+                'Odom/Deskewing': 'false',
+                # A lost ICP restarts on the next scan instead of staying lost;
+                # nothing is published while lost, so the EKF just runs on
+                # wheel + IMU until ICP is back.
+                'publish_null_when_lost': False, 'Odom/ResetCountdown': '1',
+                'Reg/Force3DoF': 'true',
+                'always_process_most_recent_frame': True,
+                'wait_for_transform': 0.50, 'qos': 2,
+                **LIDAR_ICP_ODOMETRY_PARAMETERS,
+            }],
+            remappings=[
+                ('scan', '/rtabmap/unused_scan'), ('scan_cloud', '/rtabmap/scan_cloud'),
+                ('imu', '/rtabmap/unused_imu'), ('odom', '/rtabmap/odom_icp'),
+                ('odom_info', '/rtabmap/odom_icp_info'),
+                ('odom_info_lite', '/rtabmap/odom_icp_info_lite'),
+                ('odom_last_frame', '/rtabmap/odom_icp_last_frame'),
+                ('odom_local_map', '/rtabmap/odom_icp_local_map'),
+                ('odom_local_scan_map', '/rtabmap/odom_icp_local_scan_map'),
+            ],
+        ))
+    return actions
 
 
 def safety_actions(enable_static_costmap_guard=False,

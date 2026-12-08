@@ -11,6 +11,7 @@ The Livox driver uses JSON. At launch, the package combines the configured IP ad
 | File | Purpose |
 | --- | --- |
 | `rtabmap_mapping.yaml` | RTAB-Map mapping parameters for visual and LiDAR registration, memory, and the occupancy grid. |
+| `rtabmap_mapping_lidar.yaml` | LiDAR-only mapping (`sensor_mode:=lidar`): ICP registration with visual features off; all other parameters match `rtabmap_mapping.yaml`. |
 | `mapping_cloud_validator.yaml` | Applies temporal confirmation and input quality checks to the mapping point cloud to filter unstable obstacle candidates. |
 
 ## `localization/`
@@ -52,3 +53,16 @@ The Livox driver uses JSON. At launch, the package combines the configured IP ad
 After changing `collision`, copy the same outline into the global and local costmaps' `footprint` fields in [`nav2_mppi.yaml`](navigation/nav2_mppi.yaml). The navigation launch checks that all three outlines match.
 
 The [footprint generator](../tools/fit_robot_footprint.py) derives the outlines from the `swerve_description` model. With ROS 2 and the workspace environment sourced, run `python3 tools/fit_robot_footprint.py` from the package root to preview the result. Add `--write` to update `robot_footprint.yaml`.
+
+## Contact Us
+
+Chengdu Changshu Robot Co., Ltd.
+
+| Contact | Information |
+| --- | --- |
+| Email | openarmrobot@gmail.com |
+| Phone / WeChat | +86-17746530375 |
+| Website | [openarmx.com](https://openarmx.com/) |
+| Documentation | [docs.openarmx.com](http://docs.openarmx.com/) |
+| Address | Tianjin Xiqing District, Daochao Robot Experience Base (City of Tomorrow), Tianjin Humanoid Robot Center |
+| Contact person | Mr. Wang |
